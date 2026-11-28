@@ -154,10 +154,12 @@ QString filePath()
 	return result;
 }
 
-PluginConfig load(obs_data_array_t **toggleHotkey)
+PluginConfig load(obs_data_array_t **toggleHotkey, obs_data_t **captureRestore)
 {
 	if (toggleHotkey)
 		*toggleHotkey = nullptr;
+	if (captureRestore)
+		*captureRestore = nullptr;
 
 	PluginConfig config;
 	const QString path = filePath();
@@ -186,10 +188,12 @@ PluginConfig load(obs_data_array_t **toggleHotkey)
 	readConfig(data, config);
 	if (toggleHotkey)
 		*toggleHotkey = obs_data_get_array(data, "toggle_hotkey");
+	if (captureRestore)
+		*captureRestore = obs_data_get_obj(data, "capture_restore");
 	return config;
 }
 
-bool save(const PluginConfig &config, obs_data_array_t *toggleHotkey)
+bool save(const PluginConfig &config, obs_data_array_t *toggleHotkey, obs_data_t *captureRestore)
 {
 	const QString path = filePath();
 	QDir().mkpath(QFileInfo(path).absolutePath());
@@ -215,6 +219,8 @@ bool save(const PluginConfig &config, obs_data_array_t *toggleHotkey)
 
 	if (toggleHotkey)
 		obs_data_set_array(data, "toggle_hotkey", toggleHotkey);
+	if (captureRestore)
+		obs_data_set_obj(data, "capture_restore", captureRestore);
 
 	const bool ok = obs_data_save_json_pretty_safe(data, path.toUtf8().constData(), "tmp", "bak");
 	if (!ok)

@@ -84,6 +84,28 @@ BOOL CALLBACK considerWindow(HWND window, LPARAM param)
 	return TRUE;
 }
 
+/* The settings retarget() writes. capture_mode only exists on Game Capture. */
+struct SettingKey {
+	const char *name;
+	bool isInt;
+};
+constexpr SettingKey kChangedKeys[] = {{"capture_mode", false}, {"window", false}, {"priority", true}};
+
+void copyValue(obs_data_t *from, obs_data_t *to, const SettingKey &key)
+{
+	if (key.isInt)
+		obs_data_set_int(to, key.name, obs_data_get_int(from, key.name));
+	else
+		obs_data_set_string(to, key.name, obs_data_get_string(from, key.name));
+}
+
+bool sameValue(obs_data_t *a, obs_data_t *b, const SettingKey &key)
+{
+	if (key.isInt)
+		return obs_data_get_int(a, key.name) == obs_data_get_int(b, key.name);
+	return strcmp(obs_data_get_string(a, key.name), obs_data_get_string(b, key.name)) == 0;
+}
+
 bool isCaptureSource(obs_source_t *source)
 {
 	const char *id = obs_source_get_unversioned_id(source);
@@ -119,7 +141,8 @@ QStringList captureSourceNames()
 	return names;
 }
 
-bool retarget(const QString &sourceName, const QString &executable, QString &windowTitle, QString &error)
+bool retarget(const QString &sourceName, const QString &executable, QString &windowTitle, QString &error,
+	      Change *change)
 {
 	windowTitle.clear();
 
@@ -161,8 +184,77 @@ bool retarget(const QString &sourceName, const QString &executable, QString &win
 		obs_data_set_string(settings, "capture_mode", "window");
 	obs_data_set_string(settings, "window", window.c_str());
 	obs_data_set_int(settings, "priority", WINDOW_PRIORITY_EXE);
+
+	if (change) {
+		/* Remember only what the source set itself, so defaults stay defaults when it is put back. */
+		OBSDataAutoRelease current = obs_source_get_settings(source);
+		change->sourceName = sourceName;
+		change->original = OBSData(obs_data_create());
+		change->applied = OBSData(obs_data_create());
+		obs_data_release(change->original);
+		obs_data_release(change->applied);
+		for (const SettingKey &key : kChangedKeys) {
+			if (!obs_data_has_user_value(settings, key.name))
+				continue;
+			copyValue(settings, change->applied, key);
+			if (obs_data_has_user_value(current, key.name))
+				copyValue(current, change->original, key);
+		}
+	}
+
 	obs_source_update(source, settings);
 	return true;
+}
+
+RestoreResult restore(const Change &change)
+{
+	OBSSourceAutoRelease source = obs_get_source_by_name(change.sourceName.toUtf8().constData());
+	if (!source || !isCaptureSource(source) || obs_source_removed(source))
+		return RestoreResult::SourceGone;
+
+	OBSDataAutoRelease current = obs_source_get_settings(source);
+	for (const SettingKey &key : kChangedKeys) {
+		if (obs_data_has_user_value(change.applied, key.name) && !sameValue(current, change.applied, key))
+			return RestoreResult::ChangedByUser;
+	}
+
+	/* Edit the source's own settings so a key it never set goes back to its default. */
+	for (const SettingKey &key : kChangedKeys) {
+		if (!obs_data_has_user_value(change.applied, key.name))
+			continue;
+		if (obs_data_has_user_value(change.original, key.name))
+			copyValue(change.original, current, key);
+		else
+			obs_data_unset_user_value(current, key.name);
+	}
+	obs_source_update(source, nullptr);
+	return RestoreResult::Restored;
+}
+
+OBSData Change::toData() const
+{
+	OBSDataAutoRelease data = obs_data_create();
+	obs_data_set_string(data, "source", sourceName.toUtf8().constData());
+	obs_data_set_obj(data, "original", original);
+	obs_data_set_obj(data, "applied", applied);
+	return OBSData(data.Get());
+}
+
+Change Change::fromData(obs_data_t *data)
+{
+	Change change;
+	if (!data)
+		return change;
+	change.sourceName = QString::fromUtf8(obs_data_get_string(data, "source"));
+	OBSDataAutoRelease original = obs_data_get_obj(data, "original");
+	OBSDataAutoRelease applied = obs_data_get_obj(data, "applied");
+	change.original = OBSData(original ? original.Get() : nullptr);
+	change.applied = OBSData(applied ? applied.Get() : nullptr);
+	if (!change.original) {
+		change.original = OBSData(obs_data_create());
+		obs_data_release(change.original);
+	}
+	return change;
 }
 
 } // namespace CaptureTarget
