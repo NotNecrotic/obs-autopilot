@@ -66,10 +66,23 @@ AutoRecorder::AutoRecorder(QObject *parent) : QObject(parent)
 
 	timer.setTimerType(Qt::CoarseTimer);
 	connect(&timer, &QTimer::timeout, this, &AutoRecorder::tick);
+
+	sourcesChangedTimer.setSingleShot(true);
+	sourcesChangedTimer.setInterval(0);
+	connect(&sourcesChangedTimer, &QTimer::timeout, this, &AutoRecorder::captureSourcesChanged);
+
+	signal_handler_t *handler = obs_get_signal_handler();
+	signal_handler_connect(handler, "source_create", &AutoRecorder::sourceListChanged, this);
+	signal_handler_connect(handler, "source_remove", &AutoRecorder::sourceListChanged, this);
+	signal_handler_connect(handler, "source_rename", &AutoRecorder::sourceRenamed, this);
 }
 
 AutoRecorder::~AutoRecorder()
 {
+	signal_handler_t *handler = obs_get_signal_handler();
+	signal_handler_disconnect(handler, "source_create", &AutoRecorder::sourceListChanged, this);
+	signal_handler_disconnect(handler, "source_remove", &AutoRecorder::sourceListChanged, this);
+	signal_handler_disconnect(handler, "source_rename", &AutoRecorder::sourceRenamed, this);
 	timer.stop();
 	pathOverride.restore();
 	if (toggleHotkey != OBS_INVALID_HOTKEY_ID)
@@ -143,6 +156,46 @@ void AutoRecorder::setAutomationEnabled(bool enabled)
 	if (started)
 		tick();
 	emit statusChanged();
+}
+
+/* OBS sends source signals from whichever thread made the change; handle them on the UI thread.
+   Anything still queued when the recorder is deleted is dropped by Qt. */
+void AutoRecorder::sourceListChanged(void *data, calldata_t *)
+{
+	auto *self = static_cast<AutoRecorder *>(data);
+	QMetaObject::invokeMethod(self, [self]() { self->sourcesChangedTimer.start(); }, Qt::QueuedConnection);
+}
+
+void AutoRecorder::sourceRenamed(void *data, calldata_t *params)
+{
+	auto *self = static_cast<AutoRecorder *>(data);
+	const QString from = QString::fromUtf8(calldata_string(params, "prev_name"));
+	const QString to = QString::fromUtf8(calldata_string(params, "new_name"));
+	QMetaObject::invokeMethod(self, [self, from, to]() { self->followRename(from, to); }, Qt::QueuedConnection);
+}
+
+void AutoRecorder::followRename(const QString &from, const QString &to)
+{
+	bool changed = false;
+	if (!from.isEmpty() && cfg.captureSource == from) {
+		cfg.captureSource = to;
+		changed = true;
+	}
+	for (GameEntry &game : cfg.games) {
+		if (!from.isEmpty() && game.captureSource == from) {
+			game.captureSource = to;
+			changed = true;
+		}
+	}
+
+	if (changed) {
+		obs_log(LOG_INFO, "capture source '%s' was renamed to '%s'; settings updated", utf8(from).constData(),
+			utf8(to).constData());
+		saveConfig();
+		emit captureSourceRenamed(from, to);
+		emit configChanged();
+	}
+	sourcesChangedTimer.start();
 }
 
 void AutoRecorder::toggleHotkeyPressed(void *data, obs_hotkey_id, obs_hotkey_t *, bool pressed)
@@ -331,7 +384,10 @@ void AutoRecorder::returnToPreviousScene()
 
 void AutoRecorder::pointCaptureAtGame(const GameEntry &game)
 {
-	const QString sourceName = cfg.captureSourceFor(game);
+	/* Settings shows a game whose own source was deleted as using the default; do the same here. */
+	QString sourceName = cfg.captureSourceFor(game);
+	if (sourceName != cfg.captureSource && !CaptureTarget::exists(sourceName))
+		sourceName = cfg.captureSource;
 	if (sourceName.isEmpty())
 		return;
 
@@ -429,6 +485,10 @@ void AutoRecorder::handleFrontendEvent(enum obs_frontend_event event)
 		previousScene.clear();
 		gameScene.clear();
 		sceneOwner.clear();
+		break;
+
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+		sourcesChangedTimer.start();
 		break;
 
 	default:

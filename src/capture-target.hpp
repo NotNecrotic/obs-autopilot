@@ -27,6 +27,9 @@ namespace CaptureTarget {
 /* Names of every Game Capture and Window Capture source, sorted. */
 QStringList captureSourceNames();
 
+/* True if a Game Capture or Window Capture source with this name exists. */
+bool exists(const QString &sourceName);
+
 /*
  * Sets the named source to capture the window of the given executable,
  * matching by executable so it keeps working if the game changes its title.

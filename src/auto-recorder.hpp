@@ -86,6 +86,10 @@ public:
 signals:
 	void statusChanged();
 	void configChanged();
+	/* A Game Capture or Window Capture source may have been added, deleted or renamed. */
+	void captureSourcesChanged();
+	/* Emitted before configChanged when settings that used the old name were updated. */
+	void captureSourceRenamed(const QString &from, const QString &to);
 
 private:
 	void tick();
@@ -100,10 +104,15 @@ private:
 	const GameEntry *firstRunningGame(const QSet<QString> &running) const;
 	int remainingSeconds(int delaySeconds) const;
 
+	void followRename(const QString &from, const QString &to);
+
 	static void toggleHotkeyPressed(void *data, obs_hotkey_id id, obs_hotkey_t *hotkey, bool pressed);
+	static void sourceListChanged(void *data, calldata_t *params);
+	static void sourceRenamed(void *data, calldata_t *params);
 
 	PluginConfig cfg;
 	QTimer timer;
+	QTimer sourcesChangedTimer; /* Batches the burst of signals a scene collection load sends. */
 	obs_hotkey_id toggleHotkey = OBS_INVALID_HOTKEY_ID;
 	bool started = false;
 
