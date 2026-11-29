@@ -157,8 +157,7 @@ SettingsDialog::SettingsDialog(AutoRecorder *recorder_, QWidget *parent)
 	: QDialog(parent),
 	  recorder(recorder_),
 	  sceneNames(currentSceneNames()),
-	  baseDirectory(RecordingPathOverride::baseDirectory()),
-	  captureSources(CaptureTarget::captureSourceNames())
+	  baseDirectory(RecordingPathOverride::baseDirectory())
 {
 	setWindowTitle(tr_("Settings.Title"));
 	resize(820, 520);
@@ -203,6 +202,8 @@ SettingsDialog::SettingsDialog(AutoRecorder *recorder_, QWidget *parent)
 			if (!dirty && recorder)
 				load(recorder->config());
 		});
+		connect(recorder, &AutoRecorder::captureSourcesChanged, this, &SettingsDialog::captureSourcesChanged);
+		connect(recorder, &AutoRecorder::captureSourceRenamed, this, &SettingsDialog::captureSourceRenamed);
 	}
 }
 
@@ -223,10 +224,7 @@ QWidget *SettingsDialog::buildGeneralPage()
 	for (QSpinBox *spin : {checkInterval, startDelay, stopDelay})
 		connect(spin, &QSpinBox::valueChanged, this, &SettingsDialog::markDirty);
 
-	defaultCaptureCombo = new QComboBox(page);
-	defaultCaptureCombo->addItem(tr_("Settings.CaptureNone"), QString());
-	for (const QString &name : captureSources)
-		defaultCaptureCombo->addItem(name, name);
+	defaultCaptureCombo = new QComboBox(page); /* Filled by rebuildCaptureCombos(). */
 
 	connect(defaultCaptureCombo, &QComboBox::currentIndexChanged, this, [this]() {
 		updateDefaultCaptureLabel();
@@ -299,10 +297,7 @@ QWidget *SettingsDialog::buildGamesPage()
 	sceneCombo->addItems(sceneNames);
 	sceneCombo->lineEdit()->setPlaceholderText(tr_("Settings.NoSceneSwitch"));
 
-	gameCaptureCombo = new QComboBox(page);
-	gameCaptureCombo->addItem(QString(), QString()); /* "Default (...)" label set in updateDefaultCaptureLabel() */
-	for (const QString &name : captureSources)
-		gameCaptureCombo->addItem(name, name);
+	gameCaptureCombo = new QComboBox(page); /* Filled by rebuildCaptureCombos(). */
 
 	subfolderEdit = new QLineEdit(page);
 	subfolderEdit->setPlaceholderText(tr_("Settings.SubfolderPlaceholder"));
@@ -380,16 +375,19 @@ void SettingsDialog::load(const PluginConfig &config)
 	checkInterval->setValue(config.checkInterval);
 	startDelay->setValue(config.startDelay);
 	stopDelay->setValue(config.stopDelay);
-	defaultCaptureCombo->setCurrentIndex(captureIndex(defaultCaptureCombo, config.captureSource));
-	updateDefaultCaptureLabel();
 
+	/* A source that no longer exists shows as None / Default; saving then clears it. */
+	captureSources = CaptureTarget::captureSourceNames();
 	const int keep = current;
 	gameList = config.games;
+	for (GameEntry &game : gameList)
+		game.captureSource = validSource(game.captureSource);
 	current = -1;
 	gamesView->clear();
 	refreshList();
 	if (!gameList.isEmpty())
 		gamesView->setCurrentRow(std::clamp(keep, 0, static_cast<int>(gameList.size()) - 1));
+	rebuildCaptureCombos(config.captureSource);
 	showSelected();
 	loading = false;
 	setDirty(false);
@@ -444,7 +442,7 @@ void SettingsDialog::showSelected()
 	executableEdit->setText(game.executable);
 	sceneCombo->setCurrentText(game.scene);
 	subfolderEdit->setText(game.subfolder);
-	gameCaptureCombo->setCurrentIndex(captureIndex(gameCaptureCombo, game.captureSource));
+	gameCaptureCombo->setCurrentIndex(std::max(0, gameCaptureCombo->findData(game.captureSource)));
 	loading = wasLoading;
 
 	updatePathPreview();
@@ -466,15 +464,58 @@ void SettingsDialog::updatePathPreview()
 		label->setToolTip(help);
 }
 
-int SettingsDialog::captureIndex(QComboBox *combo, const QString &source)
+QString SettingsDialog::validSource(const QString &source) const
 {
-	/* A source that no longer exists is kept as an extra entry so saving doesn't silently drop it. */
-	int index = combo->findData(source);
-	if (index < 0) {
-		combo->addItem(tr_("Settings.CaptureMissing").arg(source), source);
-		index = combo->count() - 1;
+	return captureSources.contains(source) ? source : QString();
+}
+
+void SettingsDialog::fillCaptureCombo(QComboBox *combo, const QString &firstItem, const QString &selected)
+{
+	combo->clear();
+	combo->addItem(firstItem, QString());
+	for (const QString &name : captureSources)
+		combo->addItem(name, name);
+	combo->setCurrentIndex(std::max(0, combo->findData(validSource(selected))));
+}
+
+void SettingsDialog::rebuildCaptureCombos(const QString &defaultSource)
+{
+	const bool wasLoading = loading;
+	loading = true;
+	fillCaptureCombo(defaultCaptureCombo, tr_("Settings.CaptureNone"), defaultSource);
+	/* The first item's "Default (...)" text is set by updateDefaultCaptureLabel(). */
+	fillCaptureCombo(gameCaptureCombo, QString(), current >= 0 ? gameList[current].captureSource : QString());
+	updateDefaultCaptureLabel();
+	loading = wasLoading;
+}
+
+void SettingsDialog::captureSourcesChanged()
+{
+	/* Without edits, reload so a source that comes back (undo, collection switch) is selected again. */
+	if (!dirty && recorder) {
+		load(recorder->config());
+		return;
 	}
-	return index;
+	captureSources = CaptureTarget::captureSourceNames();
+	for (GameEntry &game : gameList)
+		game.captureSource = validSource(game.captureSource);
+	rebuildCaptureCombos(defaultCaptureCombo->currentData().toString());
+}
+
+void SettingsDialog::captureSourceRenamed(const QString &from, const QString &to)
+{
+	/* Without edits, configChanged reloads the renamed settings. Otherwise rename in the unsaved copy too. */
+	if (!dirty)
+		return;
+	for (GameEntry &game : gameList) {
+		if (game.captureSource == from)
+			game.captureSource = to;
+	}
+	QString defaultSource = defaultCaptureCombo->currentData().toString();
+	if (defaultSource == from)
+		defaultSource = to;
+	captureSources = CaptureTarget::captureSourceNames();
+	rebuildCaptureCombos(defaultSource);
 }
 
 void SettingsDialog::updateDefaultCaptureLabel()
