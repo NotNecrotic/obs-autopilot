@@ -123,7 +123,7 @@ The project is based on [obs-plugintemplate](https://github.com/obsproject/obs-p
 
 ## License
 
-Autopilot is free software, licensed under the [GNU General Public License v2.0](LICENSE) or (at your option) any later version, the same license as OBS Studio. Versions up to 2.1.1 (AutoRecordOBS) were released under the MIT License.
+Autopilot is free software, licensed under the [GNU General Public License v2.0](LICENSE), the same license as OBS Studio. Versions up to 2.1.1 (AutoRecordOBS) were released under the MIT License.
 
 <br>
 <br>
