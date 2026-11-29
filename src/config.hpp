@@ -59,11 +59,15 @@ QString filePath();
  * Loads the config. If no v3 config exists yet, a v2 config from
  * %APPDATA%\AutoRecordOBS\config.json is imported when present.
  * When toggleHotkey is not null it receives the saved hotkey bindings
- * (caller releases), or null if none are stored.
+ * (caller releases), or null if none are stored. captureRestore likewise
+ * receives the capture source settings a previous session didn't get to put back.
  */
-PluginConfig load(obs_data_array_t **toggleHotkey);
+PluginConfig load(obs_data_array_t **toggleHotkey, obs_data_t **captureRestore = nullptr);
 
-/* Saves the config together with the hotkey bindings (which may be null). */
-bool save(const PluginConfig &config, obs_data_array_t *toggleHotkey);
+/*
+ * Saves the config together with the hotkey bindings and the capture source
+ * settings still to be put back after a recording (either may be null).
+ */
+bool save(const PluginConfig &config, obs_data_array_t *toggleHotkey, obs_data_t *captureRestore = nullptr);
 
 } // namespace Config

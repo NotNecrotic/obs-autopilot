@@ -28,6 +28,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <obs-frontend-api.h>
 #include <obs-hotkey.h>
 
+#include "capture-target.hpp"
 #include "config.hpp"
 #include "recording-path.hpp"
 
@@ -100,6 +101,7 @@ private:
 	void endRecording();
 	void switchToGameScene(const GameEntry &game);
 	void pointCaptureAtGame(const GameEntry &game);
+	void restoreCapture();
 	void returnToPreviousScene();
 	const GameEntry *firstRunningGame(const QSet<QString> &running) const;
 	int remainingSeconds(int delaySeconds) const;
@@ -130,4 +132,9 @@ private:
 	QString previousScene;
 	QString gameScene;
 	QString sceneOwner; /* Lower-case exe whose session switched the scene. */
+
+	/* Capture source settings to put back once the game's session is over. Saved in the
+	   config so they are put back on the next start if OBS closes mid-session. */
+	CaptureTarget::Change capturedChange;
+	QString captureOwner; /* Lower-case exe whose session retargeted the source. */
 };

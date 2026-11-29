@@ -21,6 +21,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QString>
 #include <QStringList>
 
+#include <obs.hpp>
+
 /* Points OBS Game Capture / Window Capture sources at a game's window. */
 namespace CaptureTarget {
 
@@ -30,12 +32,36 @@ QStringList captureSourceNames();
 /* True if a Game Capture or Window Capture source with this name exists. */
 bool exists(const QString &sourceName);
 
+/* The settings retarget() changed on a source, so they can be put back afterwards. */
+struct Change {
+	QString sourceName;
+	OBSData original; /* The source's own values for the changed keys; keys it left at default are absent. */
+	OBSData applied;  /* The values retarget() wrote. */
+
+	bool isValid() const { return !sourceName.isEmpty() && applied; }
+
+	/* For saving in the plugin config, so a change survives OBS closing mid-session. */
+	OBSData toData() const;
+	static Change fromData(obs_data_t *data);
+};
+
 /*
  * Sets the named source to capture the window of the given executable,
  * matching by executable so it keeps working if the game changes its title.
- * Works even if the game hasn't opened its window yet. On success returns true
- * and sets windowTitle (empty if no window was found); otherwise sets error.
+ * Works even if the game hasn't opened its window yet. On success returns true,
+ * sets windowTitle (empty if no window was found) and, if change is not null,
+ * what was changed; otherwise sets error.
  */
-bool retarget(const QString &sourceName, const QString &executable, QString &windowTitle, QString &error);
+bool retarget(const QString &sourceName, const QString &executable, QString &windowTitle, QString &error,
+	      Change *change = nullptr);
+
+enum class RestoreResult {
+	Restored,
+	SourceGone,    /* The source was deleted (or is no longer a capture source). */
+	ChangedByUser, /* Someone edited the changed settings since; they are left alone. */
+};
+
+/* Puts back what retarget() changed, unless the source was edited in the meantime. */
+RestoreResult restore(const Change &change);
 
 } // namespace CaptureTarget

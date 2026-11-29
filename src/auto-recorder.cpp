@@ -55,7 +55,10 @@ QString currentSceneName()
 AutoRecorder::AutoRecorder(QObject *parent) : QObject(parent)
 {
 	obs_data_array_t *hotkeyData = nullptr;
-	cfg = Config::load(&hotkeyData);
+	obs_data_t *restoreData = nullptr;
+	cfg = Config::load(&hotkeyData, &restoreData);
+	capturedChange = CaptureTarget::Change::fromData(restoreData);
+	obs_data_release(restoreData);
 
 	toggleHotkey = obs_hotkey_register_frontend(kHotkeyName, obs_module_text("Hotkey.ToggleAutomation"),
 						    &AutoRecorder::toggleHotkeyPressed, this);
@@ -99,6 +102,11 @@ void AutoRecorder::start()
 		static_cast<long long>(cfg.games.size()), cfg.checkInterval,
 		cfg.automationEnabled ? "enabled" : "paused");
 
+	if (capturedChange.isValid()) {
+		obs_log(LOG_INFO, "OBS closed during the last session; putting the capture source back");
+		restoreCapture();
+	}
+
 	restartTimer();
 	tick();
 }
@@ -121,7 +129,8 @@ void AutoRecorder::saveConfig()
 	obs_data_array_t *hotkeyData = nullptr;
 	if (toggleHotkey != OBS_INVALID_HOTKEY_ID)
 		hotkeyData = obs_hotkey_save(toggleHotkey);
-	Config::save(cfg, hotkeyData);
+	const OBSData restoreData = capturedChange.isValid() ? capturedChange.toData() : OBSData();
+	Config::save(cfg, hotkeyData, restoreData);
 	obs_data_array_release(hotkeyData);
 }
 
@@ -186,6 +195,10 @@ void AutoRecorder::followRename(const QString &from, const QString &to)
 			game.captureSource = to;
 			changed = true;
 		}
+	}
+	if (!from.isEmpty() && capturedChange.sourceName == from) {
+		capturedChange.sourceName = to;
+		saveConfig();
 	}
 
 	if (changed) {
@@ -263,6 +276,9 @@ void AutoRecorder::tick()
 	/* A game whose recording was stopped by hand keeps its scene until it closes. */
 	if (!sceneOwner.isEmpty() && phase == Phase::Idle && !lastRunning.contains(sceneOwner))
 		returnToPreviousScene();
+	if (capturedChange.isValid() && (phase == Phase::Idle || phase == Phase::Pending) &&
+	    !lastRunning.contains(captureOwner))
+		restoreCapture();
 
 	if (!cfg.automationEnabled) {
 		/* Pausing never stops a recording; it just freezes the countdowns. */
@@ -391,13 +407,26 @@ void AutoRecorder::pointCaptureAtGame(const GameEntry &game)
 	if (sourceName.isEmpty())
 		return;
 
+	/* An earlier session left another source pointed at its game; that session is over now. */
+	if (capturedChange.isValid() && capturedChange.sourceName != sourceName)
+		restoreCapture();
+
 	QString title;
 	QString error;
-	if (!CaptureTarget::retarget(sourceName, game.executable, title, error)) {
+	CaptureTarget::Change change;
+	if (!CaptureTarget::retarget(sourceName, game.executable, title, error, &change)) {
 		obs_log(LOG_WARNING, "could not point capture source at %s: %s", utf8(game.executable).constData(),
 			utf8(error).constData());
 		return;
 	}
+
+	/* Same source still pointed at an earlier game: keep its original settings to go back to. */
+	if (capturedChange.isValid())
+		capturedChange.applied = change.applied;
+	else
+		capturedChange = change;
+	captureOwner = game.executable.toLower();
+	saveConfig();
 
 	if (title.isEmpty())
 		obs_log(LOG_INFO, "'%s' now captures %s (window not open yet; it will be picked up when it appears)",
@@ -405,6 +434,31 @@ void AutoRecorder::pointCaptureAtGame(const GameEntry &game)
 	else
 		obs_log(LOG_INFO, "'%s' now captures %s window '%s'", utf8(sourceName).constData(),
 			utf8(game.executable).constData(), utf8(title).constData());
+}
+
+void AutoRecorder::restoreCapture()
+{
+	if (!capturedChange.isValid())
+		return;
+
+	const CaptureTarget::Change change = capturedChange;
+	capturedChange = CaptureTarget::Change();
+	captureOwner.clear();
+
+	const QByteArray name = utf8(change.sourceName);
+	switch (CaptureTarget::restore(change)) {
+	case CaptureTarget::RestoreResult::Restored:
+		obs_log(LOG_INFO, "'%s' is back to its own capture settings", name.constData());
+		break;
+	case CaptureTarget::RestoreResult::SourceGone:
+		obs_log(LOG_INFO, "'%s' no longer exists; nothing to put back", name.constData());
+		break;
+	case CaptureTarget::RestoreResult::ChangedByUser:
+		obs_log(LOG_INFO, "'%s' was edited during the session; leaving its settings as they are",
+			name.constData());
+		break;
+	}
+	saveConfig();
 }
 
 void AutoRecorder::beginRecording(const GameEntry &game)
@@ -469,8 +523,10 @@ void AutoRecorder::handleFrontendEvent(enum obs_frontend_event event)
 			resetToIdle();
 		/* The game is gone, so its session is over. If it was stopped by hand, the
 		   scene stays until the game closes (handled in tick()). */
-		if (closedGame)
+		if (closedGame) {
 			returnToPreviousScene();
+			restoreCapture();
+		}
 		emit statusChanged();
 		break;
 	}
@@ -481,6 +537,8 @@ void AutoRecorder::handleFrontendEvent(enum obs_frontend_event event)
 		break;
 
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
+		/* OBS saves the old collection right after this, so put the source back first. */
+		restoreCapture();
 		/* Scene names from one collection mean nothing in the next. */
 		previousScene.clear();
 		gameScene.clear();
