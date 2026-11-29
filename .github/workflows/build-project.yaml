@@ -84,6 +84,18 @@ jobs:
           $ProductName = $BuildSpec.name
           $ProductVersion = $BuildSpec.version
 
+          # A tag like v3.1.0-rc1 builds a pre-release: the plugin then reports 3.1.0-rc1, so the update
+          # check knows it is a test build. The tag must name the version in buildspec.json.
+          if ( $Env:GITHUB_REF_TYPE -eq 'tag' -and $Env:GITHUB_REF_NAME -match '^v?(\d+\.\d+\.\d+)(?:-((?:beta|rc)\d*))?$' ) {
+            if ( $Matches[1] -ne $ProductVersion ) {
+              throw "Tag ${Env:GITHUB_REF_NAME} does not match version ${ProductVersion} in buildspec.json"
+            }
+            if ( $Matches[2] ) {
+              "PLUGIN_PRERELEASE=$($Matches[2])" >> $env:GITHUB_ENV
+              $ProductVersion = "${ProductVersion}-$($Matches[2])"
+            }
+          }
+
           "pluginName=${ProductName}" >> $env:GITHUB_OUTPUT
           "pluginVersion=${ProductVersion}" >> $env:GITHUB_OUTPUT
 

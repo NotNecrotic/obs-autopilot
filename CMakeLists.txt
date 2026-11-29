@@ -4,6 +4,21 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCO
 
 project(${_name} VERSION ${_version})
 
+# Pre-release label for test builds, e.g. rc1 or beta2, giving the version 3.1.0-rc1. CI sets it from the
+# tag through the PLUGIN_PRERELEASE environment variable; leave it empty for a stable release.
+if(NOT DEFINED PLUGIN_PRERELEASE)
+  set(PLUGIN_PRERELEASE "$ENV{PLUGIN_PRERELEASE}")
+endif()
+if(NOT PLUGIN_PRERELEASE MATCHES "^((beta|rc)[0-9]*)?$")
+  message(FATAL_ERROR "PLUGIN_PRERELEASE must look like rc1 or beta2, not '${PLUGIN_PRERELEASE}'.")
+endif()
+if(PLUGIN_PRERELEASE)
+  set(PLUGIN_VERSION_STRING "${PROJECT_VERSION}-${PLUGIN_PRERELEASE}")
+else()
+  set(PLUGIN_VERSION_STRING "${PROJECT_VERSION}")
+endif()
+message(STATUS "${_name} version ${PLUGIN_VERSION_STRING}")
+
 if(NOT OS_WINDOWS)
   message(FATAL_ERROR "${_name} currently supports Windows only.")
 endif()
@@ -60,6 +75,7 @@ target_sources(
     src/theme.hpp
     src/update-checker.cpp
     src/update-checker.hpp
+    src/release-version.hpp
     src/resources.qrc
 )
 

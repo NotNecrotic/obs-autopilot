@@ -9,7 +9,7 @@
 ; Module name: the plugin's folder and DLL name inside OBS.
 #define PluginId "autopilot"
 #ifndef MyAppVersion
-  #define MyAppVersion "3.0.0"
+  #define MyAppVersion "3.1.0"
 #endif
 #ifndef BuildConfig
   #define BuildConfig "RelWithDebInfo"

@@ -45,7 +45,7 @@ public:
 	/* The checker created by the plugin, or null before load / after exit. */
 	static UpdateChecker *instance();
 
-	/* The running plugin version, e.g. "3.0.0". */
+	/* The running plugin version, e.g. "3.1.0", or "3.1.0-rc1" for a pre-release build. */
 	static QString currentVersion();
 
 	/* Starts automatic checks (if enabled in settings). Call once OBS has finished loading. */
