@@ -26,6 +26,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "config.hpp"
 
 class AutoRecorder;
+class UpdateChecker;
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -60,6 +62,7 @@ private:
 	void updatePathPreview();
 	void updateButtons();
 	void updateDefaultCaptureLabel();
+	void updateUpdateStatus();
 	QString validSource(const QString &source) const;
 	void fillCaptureCombo(QComboBox *combo, const QString &firstItem, const QString &selected);
 	void rebuildCaptureCombos(const QString &defaultSource);
@@ -76,6 +79,7 @@ private:
 	void setDirty(bool changed);
 
 	QPointer<AutoRecorder> recorder;
+	QPointer<UpdateChecker> updates;
 	QStringList sceneNames;
 	QString baseDirectory;
 	QStringList captureSources;
@@ -93,6 +97,9 @@ private:
 	QSpinBox *startDelay = nullptr;
 	QSpinBox *stopDelay = nullptr;
 	QComboBox *defaultCaptureCombo = nullptr;
+	QCheckBox *checkForUpdates = nullptr;
+	QLabel *updateStatus = nullptr;
+	QPushButton *checkNowButton = nullptr;
 
 	QListWidget *gamesView = nullptr;
 	QPushButton *removeButton = nullptr;
