@@ -85,6 +85,8 @@ Add games with the **+** button (**Browse for Game…** to pick the `.exe` from 
 
 The capture source is matched by the game's `.exe`, so it keeps working when the game changes its window title, and it works even if the game's window opens after recording starts.
 
+Renaming a capture source in OBS updates Autopilot's settings to the new name. If a chosen source is deleted, the setting goes back to _None_ (or _Default_ for a game), and a game whose own source is gone uses the General page's source.
+
 If several configured games are running, the highest one in the list is recorded; use the arrow buttons to reorder.
 
 The subfolder is relative to the recording path set in **Settings → Output** (Simple or Advanced mode, including Advanced mode's _Custom Output (FFmpeg)_ when it writes to a file). Autopilot changes the path only while the recording starts and then puts it back, so your OBS settings are never permanently changed.

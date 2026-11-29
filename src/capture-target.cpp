@@ -84,10 +84,16 @@ BOOL CALLBACK considerWindow(HWND window, LPARAM param)
 	return TRUE;
 }
 
-bool collectCaptureSource(void *param, obs_source_t *source)
+bool isCaptureSource(obs_source_t *source)
 {
 	const char *id = obs_source_get_unversioned_id(source);
-	if (id && (strcmp(id, kGameCapture) == 0 || strcmp(id, kWindowCapture) == 0))
+	return id && (strcmp(id, kGameCapture) == 0 || strcmp(id, kWindowCapture) == 0);
+}
+
+bool collectCaptureSource(void *param, obs_source_t *source)
+{
+	/* A deleted source can linger until its last reference goes; it is already gone for the user. */
+	if (isCaptureSource(source) && !obs_source_removed(source))
 		static_cast<QStringList *>(param)->append(QString::fromUtf8(obs_source_get_name(source)));
 	return true;
 }
@@ -95,6 +101,14 @@ bool collectCaptureSource(void *param, obs_source_t *source)
 } // namespace
 
 namespace CaptureTarget {
+
+bool exists(const QString &sourceName)
+{
+	if (sourceName.isEmpty())
+		return false;
+	OBSSourceAutoRelease source = obs_get_source_by_name(sourceName.toUtf8().constData());
+	return source && isCaptureSource(source) && !obs_source_removed(source);
+}
 
 QStringList captureSourceNames()
 {
