@@ -18,7 +18,7 @@ Launch a configured game and Autopilot takes it from there! It switches to the g
 
 - **Automatic game detection**: starts recording when a configured game is running and stops when it closes.
 - **Per-game output folders**: give a game a subfolder name, and its recordings are saved in `<your OBS recording path>\<subfolder>`.
-- **Points your capture at the game**: when recording starts, a Game Capture or Window Capture source you choose is set to the game's window, so one capture source works for every game. Games can use their own source instead.
+- **Points your capture at the game**: when recording starts, a Game Capture or Window Capture source you choose is set to the game's window, so one capture source works for every game, and its own settings are put back once the game closes. Games can use their own source instead.
 - **Per-game scene switching**: switches to a chosen scene just before recording starts, and back to your previous scene once the game closes (unless you picked a different scene yourself in the meantime).
 - **Start/stop delays**: so loading screens and quick restarts don't cause extra recordings.
 - **Status bar indicator**: an "Autopilot: …" item next to OBS's REC timer shows what's happening (idle, countdown, which game is recording, paused). Click it to pause automation, open settings or show the dock. Hover it to see where the recording is being saved.
@@ -87,6 +87,8 @@ Add games with the **+** button (**Browse for Game…** to pick the `.exe` from 
 
 The capture source is matched by the game's `.exe`, so it keeps working when the game changes its window title, and it works even if the game's window opens after recording starts.
 
+When the game closes, the source gets its own settings back (unless you edited it in the meantime), including after OBS was closed mid-session. Renaming a capture source in OBS updates Autopilot's settings to the new name. If a chosen source is deleted, the setting goes back to _None_ (or _Default_ for a game), and a game whose own source is gone uses the General page's source.
+
 If several configured games are running, the highest one in the list is recorded; use the arrow buttons to reorder.
 
 The subfolder is relative to the recording path set in **Settings → Output** (Simple or Advanced mode, including Advanced mode's _Custom Output (FFmpeg)_ when it writes to a file). Autopilot changes the path only while the recording starts and then puts it back, so your OBS settings are never permanently changed.
@@ -129,7 +131,7 @@ The project is based on [obs-plugintemplate](https://github.com/obsproject/obs-p
 
 ## License
 
-Autopilot is free software, licensed under the [GNU General Public License v2.0](LICENSE) or (at your option) any later version, the same license as OBS Studio. Versions up to 2.1.1 (AutoRecordOBS) were released under the MIT License.
+Autopilot is free software, licensed under the [GNU General Public License v2.0](LICENSE), the same license as OBS Studio. Versions up to 2.1.1 (AutoRecordOBS) were released under the MIT License.
 
 <br>
 <br>

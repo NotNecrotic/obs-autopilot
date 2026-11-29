@@ -63,7 +63,11 @@ private:
 	void updateButtons();
 	void updateDefaultCaptureLabel();
 	void updateUpdateStatus();
-	int captureIndex(QComboBox *combo, const QString &source);
+	QString validSource(const QString &source) const;
+	void fillCaptureCombo(QComboBox *combo, const QString &firstItem, const QString &selected);
+	void rebuildCaptureCombos(const QString &defaultSource);
+	void captureSourcesChanged();
+	void captureSourceRenamed(const QString &from, const QString &to);
 
 	void addGame(const QString &executable);
 	void removeSelected();
