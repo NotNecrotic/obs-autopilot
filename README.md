@@ -46,7 +46,8 @@ Launch a configured game and Autopilot takes it from there! It switches to the g
 Open it from **Docks → Autopilot**. Each game's dot shows what it's doing; hover a game for details.
 
 - **+** adds a game (**Browse for Game…** or **Add Running Program…**).
-- Select a game to remove it (trash) or change its priority (arrows). Click anywhere else to deselect.
+- Drag a game up or down to change its priority, like reordering scenes.
+- Select a game to remove it (trash) or move it with the arrows. Click anywhere else to deselect.
 - **Pause** stops Autopilot from starting new recordings; a recording already running carries on.
 - The **gear** opens the settings.
 
@@ -87,9 +88,7 @@ Add games with the **+** button (**Browse for Game…** to pick the `.exe` from 
 
 The capture source is matched by the game's `.exe`, so it keeps working when the game changes its window title, and it works even if the game's window opens after recording starts.
 
-When the game closes, the source gets its own settings back (unless you edited it in the meantime), including after OBS was closed mid-session. Renaming a capture source in OBS updates Autopilot's settings to the new name. If a chosen source is deleted, the setting goes back to _None_ (or _Default_ for a game), and a game whose own source is gone uses the General page's source.
-
-If several configured games are running, the highest one in the list is recorded; use the arrow buttons to reorder.
+If several configured games are running, the highest one in the list is recorded; use the arrow buttons (or drag games in the dock) to reorder.
 
 The subfolder is relative to the recording path set in **Settings → Output** (Simple or Advanced mode, including Advanced mode's _Custom Output (FFmpeg)_ when it writes to a file). Autopilot changes the path only while the recording starts and then puts it back, so your OBS settings are never permanently changed.
 
