@@ -31,8 +31,10 @@ class QToolBar;
 /*
  * Games dock, built the same way as OBS's Scenes dock: a list of the watched
  * games (a coloured dot shows running / starting / recording) above a toolbar.
- * Selecting a game reveals remove and move up/down, and games can be dragged
- * to reorder them, so the list can be managed without opening settings. The overall state lives in the status bar item.
+ * Selecting a game reveals remove, edit and move up/down, and games can be
+ * dragged to reorder them, so the list can be managed without opening
+ * settings. Edit (or double-clicking a game) opens settings on that game.
+ * The overall state lives in the status bar item.
  */
 class StatusDock : public QWidget {
 	Q_OBJECT
@@ -53,6 +55,7 @@ private:
 	void showAddMenu();
 	void addGame(const QString &executable);
 	void removeSelected();
+	void editSelected();
 	void moveSelected(int delta);
 	void applyDraggedOrder();
 
@@ -68,6 +71,7 @@ private:
 	QToolBar *toolbar = nullptr;
 	QAction *addAction = nullptr;
 	QAction *removeAction = nullptr;
+	QAction *editAction = nullptr;
 	QAction *editSeparator = nullptr;
 	QAction *upAction = nullptr;
 	QAction *downAction = nullptr;

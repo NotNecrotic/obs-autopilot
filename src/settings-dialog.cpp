@@ -142,14 +142,17 @@ QIcon gameIcon(QWidget *context)
 
 } // namespace
 
-void SettingsDialog::showFor(AutoRecorder *recorder, QWidget *parent)
+void SettingsDialog::showFor(AutoRecorder *recorder, QWidget *parent, const QString &game)
 {
 	static QPointer<SettingsDialog> instance;
 	if (!instance) {
 		instance = new SettingsDialog(recorder, parent);
 		instance->setAttribute(Qt::WA_DeleteOnClose);
 	}
-	instance->nav->setCurrentRow(0);
+	if (game.isEmpty())
+		instance->nav->setCurrentRow(0);
+	else
+		instance->showGame(game);
 	instance->show();
 	instance->raise();
 	instance->activateWindow();
@@ -494,6 +497,19 @@ void SettingsDialog::selectGame(int index)
 {
 	current = (index >= 0 && index < gameList.size()) ? index : -1;
 	showSelected();
+}
+
+void SettingsDialog::showGame(const QString &executable)
+{
+	nav->setCurrentRow(1);
+	/* Matched by name: if the dialog was already open, its unsaved list may be in a different order. */
+	for (int i = 0; i < gameList.size(); i++) {
+		if (gameList[i].executable.compare(executable, Qt::CaseInsensitive) == 0) {
+			gamesView->setCurrentRow(i);
+			gamesView->scrollToItem(gamesView->item(i));
+			return;
+		}
+	}
 }
 
 void SettingsDialog::showSelected()

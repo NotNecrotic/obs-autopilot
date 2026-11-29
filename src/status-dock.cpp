@@ -85,14 +85,15 @@ StatusDock::StatusDock(AutoRecorder *recorder_, QWidget *parent) : QWidget(paren
 	noGames->setAlignment(Qt::AlignCenter);
 	Theme::setClasses(noGames, "text-muted");
 
-	/* Bottom toolbar laid out like the Scenes dock's: + 🗑 | ↑ ↓ | ⏸ | ⚙.
-	   Remove and the arrows only appear while a game is selected. */
+	/* Bottom toolbar laid out like the Scenes dock's: + 🗑 ✎ | ↑ ↓ | ⏸ | ⚙.
+	   Remove, edit and the arrows only appear while a game is selected. */
 	toolbar = new QToolBar(this);
 	toolbar->setMovable(false);
 	toolbar->setFloatable(false);
 	toolbar->setIconSize(QSize(kIconSize, kIconSize));
 	addAction = addToolAction(toolbar, tr_("Dock.AddGame"));
 	removeAction = addToolAction(toolbar, tr_("Dock.RemoveGame"));
+	editAction = addToolAction(toolbar, tr_("Dock.EditGame"));
 	editSeparator = toolbar->addSeparator();
 	upAction = addToolAction(toolbar, tr_("Dock.MoveUp"));
 	downAction = addToolAction(toolbar, tr_("Dock.MoveDown"));
@@ -112,6 +113,8 @@ StatusDock::StatusDock(AutoRecorder *recorder_, QWidget *parent) : QWidget(paren
 
 	connect(addAction, &QAction::triggered, this, &StatusDock::showAddMenu);
 	connect(removeAction, &QAction::triggered, this, &StatusDock::removeSelected);
+	connect(editAction, &QAction::triggered, this, &StatusDock::editSelected);
+	connect(games, &QListWidget::itemDoubleClicked, this, &StatusDock::editSelected);
 	connect(upAction, &QAction::triggered, this, [this]() { moveSelected(-1); });
 	connect(downAction, &QAction::triggered, this, [this]() { moveSelected(1); });
 	connect(pauseAction, &QAction::toggled, this, [this](bool paused) {
@@ -167,6 +170,8 @@ void StatusDock::loadTheme()
 	muted = Theme::classColor(this, "text-muted", kFallbackMuted);
 	addAction->setIcon(Theme::classIcon(this, "icon-plus", ":/res/images/plus.svg"));
 	removeAction->setIcon(Theme::classIcon(this, "icon-trash", ":/res/images/trash.svg"));
+	/* OBS themes have no pencil icon; draw ours in the theme's text colour. */
+	editAction->setIcon(Theme::glyph("edit", palette().color(QPalette::WindowText)));
 	upAction->setIcon(Theme::classIcon(this, "icon-up", ":/res/images/up.svg"));
 	downAction->setIcon(Theme::classIcon(this, "icon-down", ":/res/images/down.svg"));
 	pauseAction->setIcon(Theme::classIcon(this, "icon-media-pause", ":/res/images/media-pause.svg"));
@@ -185,6 +190,7 @@ void StatusDock::updateToolbar()
 	const int row = selectedRow();
 	const bool selected = row >= 0;
 	removeAction->setVisible(selected);
+	editAction->setVisible(selected);
 	editSeparator->setVisible(selected);
 	upAction->setVisible(selected);
 	downAction->setVisible(selected);
@@ -240,6 +246,14 @@ void StatusDock::removeSelected()
 	config.games.removeAt(row);
 	recorder->setConfig(config);
 	games->clearSelection();
+}
+
+void StatusDock::editSelected()
+{
+	const int row = selectedRow();
+	if (!recorder || row < 0)
+		return;
+	SettingsDialog::showFor(recorder, window(), games->item(row)->text());
 }
 
 void StatusDock::moveSelected(int delta)
