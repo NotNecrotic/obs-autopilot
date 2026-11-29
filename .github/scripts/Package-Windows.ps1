@@ -46,6 +46,9 @@ function Package {
     $BuildSpec = Get-Content -Path ${BuildSpecFile} -Raw | ConvertFrom-Json
     $ProductName = $BuildSpec.name
     $ProductVersion = $BuildSpec.version
+    if ( $Env:PLUGIN_PRERELEASE ) {
+        $ProductVersion = "${ProductVersion}-${Env:PLUGIN_PRERELEASE}"
+    }
 
     $OutputName = "${ProductName}-${ProductVersion}-windows-${Target}"
 

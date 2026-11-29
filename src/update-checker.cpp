@@ -21,11 +21,11 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <obs-module.h>
 
 #include <QDesktopServices>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QThread>
 #include <QUrl>
-#include <QVersionNumber>
 
 #include <memory>
 #include <string>
@@ -35,13 +35,18 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "auto-recorder.hpp"
 #include "plugin-support.h"
+#include "release-version.hpp"
 
 namespace {
 
 /* Where releases are published. GitHub redirects the API if the repository is renamed. */
 constexpr const wchar_t *kApiHost = L"api.github.com";
+/* The newest stable release; GitHub leaves out pre-releases and drafts. */
 constexpr const wchar_t *kLatestReleasePath = L"/repos/NotNecrotic/obs-autopilot/releases/latest";
-constexpr const char *kReleasesPage = "https://github.com/NotNecrotic/obs-autopilot/releases/latest";
+/* All releases, newest first, pre-releases included. Pre-release builds check these. */
+constexpr const wchar_t *kAllReleasesPath = L"/repos/NotNecrotic/obs-autopilot/releases?per_page=30";
+constexpr const char *kLatestReleasePage = "https://github.com/NotNecrotic/obs-autopilot/releases/latest";
+constexpr const char *kAllReleasesPage = "https://github.com/NotNecrotic/obs-autopilot/releases";
 
 constexpr int kStartupDelayMs = 10 * 1000;
 constexpr int kDailyMs = 24 * 60 * 60 * 1000;
@@ -74,13 +79,9 @@ QString lastErrorText(const char *step)
 	return QStringLiteral("%1 failed (error %2)").arg(QString::fromLatin1(step)).arg(GetLastError());
 }
 
-/* "v3.1.0" / "3.1.0" -> 3.1.0 */
-QVersionNumber parseVersion(QString text)
+bool runningPrerelease()
 {
-	text = text.trimmed();
-	if (text.startsWith('v', Qt::CaseInsensitive))
-		text.remove(0, 1);
-	return QVersionNumber::fromString(text);
+	return ReleaseVersion::parse(UpdateChecker::currentVersion()).isPrerelease();
 }
 
 } // namespace
@@ -180,9 +181,10 @@ UpdateChecker::Response UpdateChecker::fetchLatestRelease()
 		return result;
 	}
 
-	InternetHandle request(WinHttpOpenRequest(connection.handle, L"GET", kLatestReleasePath, nullptr,
-						  WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-						  WINHTTP_FLAG_SECURE));
+	/* A pre-release build also hears about newer pre-releases and the stable release they lead up to. */
+	const wchar_t *path = runningPrerelease() ? kAllReleasesPath : kLatestReleasePath;
+	InternetHandle request(WinHttpOpenRequest(connection.handle, L"GET", path, nullptr, WINHTTP_NO_REFERER,
+						  WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
 	if (!request) {
 		result.error = lastErrorText("WinHttpOpenRequest");
 		return result;
@@ -250,9 +252,33 @@ void UpdateChecker::handleResponse(const Response &response)
 		return;
 	}
 
-	const QJsonObject release = QJsonDocument::fromJson(response.body).object();
-	const QString tag = release.value(QStringLiteral("tag_name")).toString();
-	const QVersionNumber latestVersion = parseVersion(tag);
+	const QJsonDocument document = QJsonDocument::fromJson(response.body);
+	ReleaseVersion latestVersion;
+	QString latestUrl;
+	if (document.isArray()) {
+		/* The release list: take the highest version that has been published. */
+		const QJsonArray releases = document.array();
+		if (releases.isEmpty()) {
+			latest.clear();
+			setState(State::UpToDate);
+			return;
+		}
+		for (const QJsonValue &value : releases) {
+			const QJsonObject release = value.toObject();
+			if (release.value(QStringLiteral("draft")).toBool())
+				continue;
+			const ReleaseVersion version =
+				ReleaseVersion::parse(release.value(QStringLiteral("tag_name")).toString());
+			if (!version.isNull() && (latestVersion.isNull() || version > latestVersion)) {
+				latestVersion = version;
+				latestUrl = release.value(QStringLiteral("html_url")).toString();
+			}
+		}
+	} else {
+		const QJsonObject release = document.object();
+		latestVersion = ReleaseVersion::parse(release.value(QStringLiteral("tag_name")).toString());
+		latestUrl = release.value(QStringLiteral("html_url")).toString();
+	}
 	if (latestVersion.isNull()) {
 		error = tr_("Updates.BadResponse");
 		obs_log(LOG_INFO, "update check failed: unexpected response");
@@ -261,8 +287,8 @@ void UpdateChecker::handleResponse(const Response &response)
 	}
 
 	latest = latestVersion.toString();
-	url = release.value(QStringLiteral("html_url")).toString();
-	const bool newer = latestVersion > parseVersion(currentVersion());
+	url = latestUrl;
+	const bool newer = latestVersion > ReleaseVersion::parse(currentVersion());
 	if (newer)
 		obs_log(LOG_INFO, "update available: %s (running %s)", latest.toUtf8().constData(),
 			currentVersion().toUtf8().constData());
@@ -281,6 +307,6 @@ void UpdateChecker::openReleasePage() const
 	QUrl target(url);
 	if (!target.isValid() || target.scheme() != QStringLiteral("https") ||
 	    target.host() != QStringLiteral("github.com"))
-		target = QUrl(QString::fromLatin1(kReleasesPage));
+		target = QUrl(QString::fromLatin1(runningPrerelease() ? kAllReleasesPage : kLatestReleasePage));
 	QDesktopServices::openUrl(target);
 }

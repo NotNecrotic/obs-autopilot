@@ -124,7 +124,7 @@ cmake --install build_x64 --prefix release/RelWithDebInfo --config RelWithDebInf
 
 The screenshots in this README were captured from OBS Studio 32.2 with the Yami theme, using a demo scene collection.
 
-Pushing a `v*` tag (e.g. `v3.0.0`) builds a Release configuration and drafts a GitHub release with the zip and the installer.
+Pushing a `v*` tag (e.g. `v3.1.0`) builds a Release configuration and drafts a GitHub release with the zip and the installer. The tag must match the version in `buildspec.json`. A tag like `v3.1.0-rc1` or `v3.1.0-beta1` drafts a pre-release, and the build reports itself as `3.1.0-rc1`: stable builds never offer pre-releases, while a pre-release build is offered newer pre-releases and the final release. To make a pre-release build locally, set `$env:PLUGIN_PRERELEASE = 'rc1'` before configuring.
 
 The project is based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate).
 
