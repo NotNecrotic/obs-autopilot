@@ -261,10 +261,15 @@ QWidget *SettingsDialog::buildGeneralPage()
 	versionRow->setContentsMargins(0, 0, 0, 0);
 	versionRow->addWidget(updateStatus, 1);
 	versionRow->addWidget(checkNowButton);
+	/* The form puts a label at the top of its row, and the Check Now button makes this row taller
+	   than the label; give the label the button's height so its text lines up with the version. */
+	auto *versionLabel = new QLabel(tr_("Settings.Version"), page);
+	versionLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	versionLabel->setMinimumHeight(checkNowButton->sizeHint().height());
 
 	auto *updatesGroup = new QGroupBox(tr_("Settings.Updates"), page);
 	auto *updatesForm = makeForm(updatesGroup);
-	updatesForm->addRow(tr_("Settings.Version"), versionRow);
+	updatesForm->addRow(versionLabel, versionRow);
 	updatesForm->addRow(QString(), checkForUpdates);
 	updateUpdateStatus();
 

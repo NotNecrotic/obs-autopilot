@@ -160,6 +160,8 @@ void StatusBarItem::refresh()
 								  : Theme::glyph(glyph, color, kIconSize);
 	icon->setPixmap(stateIcon.pixmap(kIconSize, kIconSize));
 	text->setText(tr_("Bar.Label").arg(state));
+	/* Greyed out while idle, the way OBS greys its own stream and record timers when inactive. */
+	text->setEnabled(s.phase != Phase::Idle || !s.automationEnabled);
 
 	QStringList tip;
 	if (ownsRecording && !s.outputDir.isEmpty())
