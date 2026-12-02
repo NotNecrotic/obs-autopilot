@@ -46,7 +46,7 @@ QString tr_(const char *key)
 	return QString::fromUtf8(obs_module_text(key));
 }
 
-/* "VRChat.exe" -> "VRChat": the status bar has little room. */
+/* "MyGame.exe" -> "MyGame": the status bar has little room. */
 QString shortName(const QString &executable)
 {
 	return QFileInfo(executable).completeBaseName();

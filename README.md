@@ -81,9 +81,9 @@ Add games with the **+** button (**Browse for Game…** to pick the `.exe` from 
 
 | Setting        | Description                                                                                                                                                             |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Executable     | The game's `.exe` name, e.g. `VRChat.exe`.                                                                                                                              |
+| Executable     | The game's `.exe` name, e.g. `MyGame.exe`.                                                                                                                              |
 | Scene          | Scene to switch to before recording. Leave it empty to stay on the current scene.                                                                                       |
-| Subfolder      | Optional. Folder name inside your OBS recording path for this game's recordings, e.g. `VRChat` or `VRChat/Clips`. Hover the **?** to see the full path it will save to. |
+| Subfolder      | Optional. Folder name inside your OBS recording path for this game's recordings, e.g. `MyGame` or `MyGame/Clips`. Hover the **?** to see the full path it will save to. |
 | Capture source | _Default_ uses the source chosen on the General page; pick another source for games that need their own.                                                                |
 
 The capture source is matched by the game's `.exe`, so it keeps working when the game changes its window title, and it works even if the game's window opens after recording starts.
