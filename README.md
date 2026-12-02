@@ -22,7 +22,7 @@ Launch a configured game and Autopilot takes it from there! It switches to the g
 - **Per-game scene switching**: switches to a chosen scene just before recording starts, and back to your previous scene once the game closes (unless you picked a different scene yourself in the meantime).
 - **Start/stop delays**: so loading screens and quick restarts don't cause extra recordings.
 - **Status bar indicator**: an "Autopilot: …" item next to OBS's REC timer shows what's happening (idle, countdown, which game is recording, paused). Click it to pause automation, open settings or show the dock. Hover it to see where the recording is being saved.
-- **Games dock**: lists your games with a dot for each one's state: grey when closed, green when running, amber while counting down, red while recording. Add games with **+**, or select one to remove it or move it up and down, without opening settings. Styled like OBS's Scenes dock and follows your theme.
+- **Games dock**: lists your games with a dot for each one's state: grey when closed, green when running, amber while counting down, red while recording. Add games with **+**, or select one to remove it, move it up and down, or edit it (opens its settings). Styled like OBS's Scenes dock and follows your theme.
 - **Update notifications**: when a new release is out, "Update available" appears next to the status bar indicator, with a link to the download.
 
 ## Requirements
@@ -47,7 +47,7 @@ Open it from **Docks → Autopilot**. Each game's dot shows what it's doing; hov
 
 - **+** adds a game (**Browse for Game…** or **Add Running Program…**).
 - Drag a game up or down to change its priority, like reordering scenes.
-- Select a game to remove it (trash) or move it with the arrows. Click anywhere else to deselect.
+- Select a game to remove it (trash), edit it (pencil, or double-click the game) or move it with the arrows. Click anywhere else to deselect.
 - **Pause** stops Autopilot from starting new recordings; a recording already running carries on.
 - The **gear** opens the settings.
 

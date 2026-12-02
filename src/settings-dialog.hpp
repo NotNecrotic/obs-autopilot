@@ -46,8 +46,9 @@ class SettingsDialog : public QDialog {
 	Q_OBJECT
 
 public:
-	/* Opens the settings dialog, or brings the already-open one to the front. */
-	static void showFor(AutoRecorder *recorder, QWidget *parent);
+	/* Opens the settings dialog, or brings the already-open one to the front. With a game's
+	   executable, it opens on the Games page with that game selected. */
+	static void showFor(AutoRecorder *recorder, QWidget *parent, const QString &game = QString());
 
 private:
 	SettingsDialog(AutoRecorder *recorder, QWidget *parent);
@@ -58,6 +59,7 @@ private:
 	void load(const PluginConfig &config);
 	void refreshList();
 	void selectGame(int index);
+	void showGame(const QString &executable);
 	void showSelected();
 	void updatePathPreview();
 	void updateButtons();

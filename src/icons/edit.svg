@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16">
+  <defs>
+    <mask id="band">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M37 13.5l13.5 13.5" stroke="#000" stroke-width="4" fill="none"/>
+    </mask>
+  </defs>
+  <path d="M44 7a4.5 4.5 0 0 1 6.4 0l6.6 6.6a4.5 4.5 0 0 1 0 6.4L23 54 8 57l3-15z" fill="currentColor" mask="url(#band)"/>
+</svg>
