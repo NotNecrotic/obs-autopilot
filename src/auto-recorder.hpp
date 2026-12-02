@@ -100,7 +100,8 @@ private:
 	void beginRecording(const GameEntry &game);
 	void endRecording();
 	void switchToGameScene(const GameEntry &game);
-	void pointCaptureAtGame(const GameEntry &game);
+	void pointCaptureAtGame(const GameEntry &game, bool forceReset = false);
+	void watchCapture();
 	void restoreCapture();
 	void returnToPreviousScene();
 	const GameEntry *firstRunningGame(const QSet<QString> &running) const;
@@ -137,4 +138,12 @@ private:
 	   config so they are put back on the next start if OBS closes mid-session. */
 	CaptureTarget::Change capturedChange;
 	QString captureOwner; /* Lower-case exe whose session retargeted the source. */
+
+	/* Checks that the retargeted source actually captures the game while it is recorded, and
+	   points it at the game's window again if it doesn't (see watchCapture()). */
+	QElapsedTimer captureWaitClock; /* Time spent not capturing while it could have been. */
+	int captureRetries = 0;
+	bool captureHooked = false;
+	bool captureHadWindow = false; /* The game's window was open when the source was pointed at it. */
+	bool captureWatchStopped = false;
 };

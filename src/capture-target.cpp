@@ -112,6 +112,15 @@ bool isCaptureSource(obs_source_t *source)
 	return id && (strcmp(id, kGameCapture) == 0 || strcmp(id, kWindowCapture) == 0);
 }
 
+/* The biggest visible window of the executable, or null if it has none open. */
+HWND findMainWindow(const QString &executable)
+{
+	WindowSearch search;
+	search.executable = executable;
+	EnumWindows(considerWindow, reinterpret_cast<LPARAM>(&search));
+	return search.best;
+}
+
 bool collectCaptureSource(void *param, obs_source_t *source)
 {
 	/* A deleted source can linger until its last reference goes; it is already gone for the user. */
@@ -142,7 +151,7 @@ QStringList captureSourceNames()
 }
 
 bool retarget(const QString &sourceName, const QString &executable, QString &windowTitle, QString &error,
-	      Change *change)
+	      Change *change, bool forceReset)
 {
 	windowTitle.clear();
 
@@ -160,15 +169,13 @@ bool retarget(const QString &sourceName, const QString &executable, QString &win
 		return false;
 	}
 
-	WindowSearch search;
-	search.executable = executable;
-	EnumWindows(considerWindow, reinterpret_cast<LPARAM>(&search));
+	const HWND best = findMainWindow(executable);
 
 	struct dstr title = {};
 	struct dstr cls = {};
-	if (search.best) {
-		ms_get_window_title(&title, search.best);
-		ms_get_window_class(&cls, search.best);
+	if (best) {
+		ms_get_window_title(&title, best);
+		ms_get_window_class(&cls, best);
 		windowTitle = QString::fromUtf8(title.array ? title.array : "");
 	}
 
@@ -202,7 +209,59 @@ bool retarget(const QString &sourceName, const QString &executable, QString &win
 		}
 	}
 
+	if (forceReset && isGameCapture) {
+		/* Game Capture only starts over when its window settings change; Window Capture
+		   starts over on every update. Clear the window first so the real update below
+		   counts as a change. */
+		OBSDataAutoRelease cleared = obs_data_create();
+		obs_data_set_string(cleared, "window", "");
+		obs_source_update(source, cleared);
+	}
 	obs_source_update(source, settings);
+	return true;
+}
+
+bool findGameWindow(const QString &executable, QString &windowTitle)
+{
+	windowTitle.clear();
+	const HWND best = findMainWindow(executable);
+	if (!best)
+		return false;
+	struct dstr title = {};
+	ms_get_window_title(&title, best);
+	windowTitle = QString::fromUtf8(title.array ? title.array : "");
+	dstr_free(&title);
+	return true;
+}
+
+HookState hookState(const QString &sourceName)
+{
+	HookState state;
+	OBSSourceAutoRelease source = obs_get_source_by_name(sourceName.toUtf8().constData());
+	if (!source || !isCaptureSource(source) || obs_source_removed(source))
+		return state;
+
+	state.exists = true;
+	state.showing = obs_source_showing(source);
+
+	calldata_t data = {};
+	if (proc_handler_call(obs_source_get_proc_handler(source), "get_hooked", &data))
+		state.hooked = calldata_bool(&data, "hooked");
+	calldata_free(&data);
+	return state;
+}
+
+bool stillApplied(const Change &change)
+{
+	OBSSourceAutoRelease source = obs_get_source_by_name(change.sourceName.toUtf8().constData());
+	if (!source || !isCaptureSource(source) || obs_source_removed(source))
+		return false;
+
+	OBSDataAutoRelease current = obs_source_get_settings(source);
+	for (const SettingKey &key : kChangedKeys) {
+		if (obs_data_has_user_value(change.applied, key.name) && !sameValue(current, change.applied, key))
+			return false;
+	}
 	return true;
 }
 
@@ -212,12 +271,10 @@ RestoreResult restore(const Change &change)
 	if (!source || !isCaptureSource(source) || obs_source_removed(source))
 		return RestoreResult::SourceGone;
 
-	OBSDataAutoRelease current = obs_source_get_settings(source);
-	for (const SettingKey &key : kChangedKeys) {
-		if (obs_data_has_user_value(change.applied, key.name) && !sameValue(current, change.applied, key))
-			return RestoreResult::ChangedByUser;
-	}
+	if (!stillApplied(change))
+		return RestoreResult::ChangedByUser;
 
+	OBSDataAutoRelease current = obs_source_get_settings(source);
 	/* Edit the source's own settings so a key it never set goes back to its default. */
 	for (const SettingKey &key : kChangedKeys) {
 		if (!obs_data_has_user_value(change.applied, key.name))

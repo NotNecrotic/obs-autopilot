@@ -24,6 +24,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QDir>
 #include <QMetaObject>
 
+#include <algorithm>
+
 #include "capture-target.hpp"
 #include "plugin-support.h"
 #include "process-scanner.hpp"
@@ -36,6 +38,10 @@ constexpr qint64 kTickSlackMs = 250;
 /* How long to wait for OBS to confirm a start/stop before giving up. */
 constexpr qint64 kStartTimeoutMs = 15000;
 constexpr qint64 kStopTimeoutMs = 30000;
+/* How long a capture source may go without capturing an open game window before it is pointed at
+   the window again. Doubles after each try, up to kMaxCaptureWaitMs. */
+constexpr qint64 kCaptureWaitMs = 15000;
+constexpr qint64 kMaxCaptureWaitMs = 60000;
 
 const char *kHotkeyName = "Autopilot.ToggleAutomation";
 
@@ -279,6 +285,8 @@ void AutoRecorder::tick()
 	if (capturedChange.isValid() && (phase == Phase::Idle || phase == Phase::Pending) &&
 	    !lastRunning.contains(captureOwner))
 		restoreCapture();
+	/* Runs while paused too: pausing doesn't stop a recording that is already going. */
+	watchCapture();
 
 	if (!cfg.automationEnabled) {
 		/* Pausing never stops a recording; it just freezes the countdowns. */
@@ -398,7 +406,7 @@ void AutoRecorder::returnToPreviousScene()
 	obs_frontend_set_current_scene(source);
 }
 
-void AutoRecorder::pointCaptureAtGame(const GameEntry &game)
+void AutoRecorder::pointCaptureAtGame(const GameEntry &game, bool forceReset)
 {
 	/* Settings shows a game whose own source was deleted as using the default; do the same here. */
 	QString sourceName = cfg.captureSourceFor(game);
@@ -414,7 +422,7 @@ void AutoRecorder::pointCaptureAtGame(const GameEntry &game)
 	QString title;
 	QString error;
 	CaptureTarget::Change change;
-	if (!CaptureTarget::retarget(sourceName, game.executable, title, error, &change)) {
+	if (!CaptureTarget::retarget(sourceName, game.executable, title, error, &change, forceReset)) {
 		obs_log(LOG_WARNING, "could not point capture source at %s: %s", utf8(game.executable).constData(),
 			utf8(error).constData());
 		return;
@@ -428,12 +436,93 @@ void AutoRecorder::pointCaptureAtGame(const GameEntry &game)
 	captureOwner = game.executable.toLower();
 	saveConfig();
 
+	captureWaitClock.restart();
+	captureRetries = 0;
+	captureHooked = false;
+	captureHadWindow = !title.isEmpty();
+	captureWatchStopped = false;
+
 	if (title.isEmpty())
 		obs_log(LOG_INFO, "'%s' now captures %s (window not open yet; it will be picked up when it appears)",
 			utf8(sourceName).constData(), utf8(game.executable).constData());
 	else
 		obs_log(LOG_INFO, "'%s' now captures %s window '%s'", utf8(sourceName).constData(),
 			utf8(game.executable).constData(), utf8(title).constData());
+}
+
+/*
+ * A capture source pointed at a game doesn't always manage to capture it: Game Capture can fail
+ * to hook a game that is still starting up and keep failing, which records a blank screen. While
+ * a game is recorded, check that its source is capturing. If the game has a window open but the
+ * source hasn't captured it for a while, point the source at the window again, which makes OBS
+ * start over. Also point it again once the window opens if it wasn't open at the start.
+ */
+void AutoRecorder::watchCapture()
+{
+	if (!capturedChange.isValid() || captureWatchStopped || captureOwner != activeGame.toLower() ||
+	    (phase != Phase::Recording && phase != Phase::Stopping))
+		return;
+
+	const QByteArray source = utf8(capturedChange.sourceName);
+	const QByteArray game = utf8(activeGame);
+	const CaptureTarget::HookState state = CaptureTarget::hookState(capturedChange.sourceName);
+	if (!state.exists)
+		return;
+
+	if (state.hooked) {
+		if (!captureHooked)
+			obs_log(LOG_INFO, "'%s' is capturing %s", source.constData(), game.constData());
+		captureHooked = true;
+		captureRetries = 0;
+		captureWaitClock.restart();
+		return;
+	}
+	if (captureHooked) {
+		captureHooked = false;
+		captureWaitClock.restart();
+		obs_log(LOG_INFO, "'%s' stopped capturing %s", source.constData(), game.constData());
+	}
+
+	/* A source that isn't in the live scene doesn't try to capture, and a game without a
+	   window has nothing to capture; neither is a failure. */
+	QString windowTitle;
+	if (!state.showing || !CaptureTarget::findGameWindow(activeGame, windowTitle)) {
+		captureWaitClock.restart();
+		return;
+	}
+
+	/* Someone set the source up by hand during the session; leave it to them. */
+	if (!CaptureTarget::stillApplied(capturedChange)) {
+		captureWatchStopped = true;
+		obs_log(LOG_INFO, "'%s' was edited during the session; no longer checking that it captures %s",
+			source.constData(), game.constData());
+		return;
+	}
+
+	const GameEntry *entry = nullptr;
+	for (const GameEntry &candidate : cfg.games) {
+		if (candidate.executable.compare(activeGame, Qt::CaseInsensitive) == 0)
+			entry = &candidate;
+	}
+	if (!entry)
+		return;
+
+	if (!captureHadWindow) {
+		obs_log(LOG_INFO, "%s opened its window; pointing '%s' at it", game.constData(), source.constData());
+		pointCaptureAtGame(*entry);
+		return;
+	}
+
+	const qint64 wait = std::min(kCaptureWaitMs << std::min(captureRetries, 2), kMaxCaptureWaitMs);
+	if (captureWaitClock.elapsed() + kTickSlackMs < wait)
+		return;
+
+	const int retries = captureRetries + 1;
+	obs_log(LOG_WARNING, "'%s' has not captured %s for %lld s; pointing it at the game's window again (try %d)",
+		source.constData(), game.constData(), static_cast<long long>((captureWaitClock.elapsed() + 500) / 1000),
+		retries);
+	pointCaptureAtGame(*entry, true);
+	captureRetries = retries;
 }
 
 void AutoRecorder::restoreCapture()

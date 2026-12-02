@@ -50,10 +50,26 @@ struct Change {
  * matching by executable so it keeps working if the game changes its title.
  * Works even if the game hasn't opened its window yet. On success returns true,
  * sets windowTitle (empty if no window was found) and, if change is not null,
- * what was changed; otherwise sets error.
+ * what was changed; otherwise sets error. forceReset makes the source drop its
+ * current capture attempt and search for the window again even if nothing changed.
  */
 bool retarget(const QString &sourceName, const QString &executable, QString &windowTitle, QString &error,
-	      Change *change = nullptr);
+	      Change *change = nullptr, bool forceReset = false);
+
+/* Whether the executable has a window open now; if so, windowTitle is the title of its main window. */
+bool findGameWindow(const QString &executable, QString &windowTitle);
+
+struct HookState {
+	bool exists = false;  /* The source is there and is a Game Capture or Window Capture source. */
+	bool showing = false; /* It is in a scene OBS is showing; capture sources only try to hook then. */
+	bool hooked = false;  /* It is capturing a window right now. */
+};
+
+/* Asks the source whether it is capturing (OBS's get_hooked). */
+HookState hookState(const QString &sourceName);
+
+/* True if the source still has the settings retarget() wrote, i.e. nobody has edited them since. */
+bool stillApplied(const Change &change);
 
 enum class RestoreResult {
 	Restored,
